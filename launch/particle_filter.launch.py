@@ -18,6 +18,8 @@ def generate_launch_description():
     nav2_rviz_config = os.path.join(nav2_bringup_pkg, 'rviz', 'nav2_default_view.rviz')
 
     use_sim_time = LaunchConfiguration('use_sim_time', default='true')
+    map_pgm_path = LaunchConfiguration("map_pgm_path", default="~/map1.pgm")
+    map_yaml_path = LaunchConfiguration("map_yaml_path", default="~/map1.yaml")
 
     pre_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -63,6 +65,23 @@ def generate_launch_description():
         output='screen'
     )
 
+    motion_model_node = Node(
+        package="particle_filter_ros2",
+        executable="odom_motion_model_publisher.py",
+        output='screen',
+        parameters=[{}]
+        )
+
+    sensor_model_node = Node(
+        package="particle_filter_ros2",
+        executable="lf_sensor_model_publisher.py",
+        output='screen',
+        parameters=[{
+            "map_pgm_path": map_pgm_path,
+            "map_yaml_path": map_yaml_path
+            }]
+        )
+
     ld = LaunchDescription()
     ld.add_action(pre_launch)
 
@@ -71,5 +90,7 @@ def generate_launch_description():
 
     ld.add_action(rviz)
     ld.add_action(transform)
+    ld.add_action(motion_model_node)
+    ld.add_action(sensor_model_node)
 
     return ld

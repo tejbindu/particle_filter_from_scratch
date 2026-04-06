@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8)
-project(particle-filter-ros2)
+project(particle_filter_ros2)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
@@ -13,6 +13,14 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(rosidl_default_generators REQUIRED)
+
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/MotionModelPose.msg"
+  "msg/SensorModelProb.msg"
+  DEPENDENCIES std_msgs
+)
+
 
 install(DIRECTORY launch worlds
   DESTINATION share/${PROJECT_NAME}/
@@ -26,6 +34,16 @@ install(
 install(
   DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
+)
+
+install(PROGRAMS
+  scripts/odom_motion_model_publisher.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(PROGRAMS
+  scripts/lf_sensor_model_publisher.py
+  DESTINATION lib/${PROJECT_NAME}
 )
 
 if(BUILD_TESTING)

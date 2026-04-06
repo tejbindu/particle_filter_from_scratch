@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>particle-filter-ros2</name>
+  <name>particle_filter_ros2</name>
   <version>0.0.0</version>
   <description>Particle filter bot package</description>
   <maintainer email="owo@todo.todo">owo</maintainer>
@@ -23,6 +23,10 @@
   <depend>nav2_lifecycle_manager</depend>
   <depend>turtlebot3_gazebo</depend>
   <depend>turtlebot3_navigation2</depend>
+
+  <build_depend>rosidl_default_generators</build_depend>
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
