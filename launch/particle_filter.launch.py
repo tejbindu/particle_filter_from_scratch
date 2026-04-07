@@ -18,8 +18,8 @@ def generate_launch_description():
     nav2_rviz_config = os.path.join(nav2_bringup_pkg, 'rviz', 'nav2_default_view.rviz')
 
     use_sim_time = LaunchConfiguration('use_sim_time', default='true')
-    map_pgm_path = LaunchConfiguration("map_pgm_path", default="~/map1.pgm")
-    map_yaml_path = LaunchConfiguration("map_yaml_path", default="~/map1.yaml")
+    map_pgm_path = LaunchConfiguration("map_pgm_path", default="/home/johngalt/map1.pgm")
+    map_yaml_path = LaunchConfiguration("map_yaml_path", default="/home/johngalt/map1.yaml")
 
     pre_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -65,17 +65,50 @@ def generate_launch_description():
         output='screen'
     )
 
-    motion_model_node = Node(
-        package="particle_filter_ros2",
-        executable="odom_motion_model_publisher.py",
-        output='screen',
-        parameters=[{}]
-        )
+    # motion_model_node = Node(
+    #     package="particle_filter_ros2",
+    #     executable="odom_motion_model_publisher.py",
+    #     output='screen',
+    #     parameters=[{}]
+    #     )
+    #
+    # sensor_model_node = Node(
+    #     package="particle_filter_ros2",
+    #     executable="lf_sensor_model_publisher.py",
+    #     output='screen',
+    #     parameters=[{
+    #         "map_pgm_path": map_pgm_path,
+    #         "map_yaml_path": map_yaml_path
+    #         }]
+    #     )
 
-    sensor_model_node = Node(
-        package="particle_filter_ros2",
-        executable="lf_sensor_model_publisher.py",
+    map_server = Node(
+        package='nav2_map_server',
+        executable='map_server',
+        name='map_server',
         output='screen',
+        parameters=[{
+            'yaml_filename': map_yaml_path,
+            'use_sim_time': use_sim_time,
+        }]
+    )
+
+    map_server_lifecycle = Node(
+        package='nav2_lifecycle_manager',
+        executable='lifecycle_manager',
+        name='lifecycle_manager_map',
+        output='screen',
+        parameters=[{
+            'autostart': True,
+            'node_names': ['map_server'],
+            'use_sim_time': use_sim_time,
+        }]
+    )
+
+    particle_filter_node = Node(
+        package="particle_filter_ros2",
+        executable="particle_filter_publisher.py",
+        output='log',
         parameters=[{
             "map_pgm_path": map_pgm_path,
             "map_yaml_path": map_yaml_path
@@ -90,7 +123,8 @@ def generate_launch_description():
 
     ld.add_action(rviz)
     ld.add_action(transform)
-    ld.add_action(motion_model_node)
-    ld.add_action(sensor_model_node)
+    ld.add_action(map_server)
+    ld.add_action(map_server_lifecycle)
+    ld.add_action(particle_filter_node)
 
     return ld

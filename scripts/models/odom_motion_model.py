@@ -1,6 +1,4 @@
 
-#!/usr/bin/env python3
-
 from typing import Tuple
 import math
 import random
@@ -13,6 +11,7 @@ class OdomMotionModel(object):
     def sample(self, prev_pose: Tuple[float, float, float], current_odom_pose: Tuple[float, float, float], prev_odom_pose: Tuple[float, float, float]) -> Tuple[float, float, float]:
 
         a1, a2, a3, a4 = self.noise_params
+        x, y, theta = prev_pose
         d_odom_x = current_odom_pose[0]-prev_odom_pose[0]
         d_odom_y = current_odom_pose[1]-prev_odom_pose[1]
         d_odom_rot1 = math.atan2(d_odom_y, d_odom_x) - prev_odom_pose[2]

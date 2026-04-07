@@ -15,11 +15,11 @@ find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
-rosidl_generate_interfaces(${PROJECT_NAME}
-  "msg/MotionModelPose.msg"
-  "msg/SensorModelProb.msg"
-  DEPENDENCIES std_msgs
-)
+# rosidl_generate_interfaces(${PROJECT_NAME}
+#   "msg/MotionModelPose.msg"
+#   "msg/SensorModelProb.msg"
+#   DEPENDENCIES std_msgs
+# )
 
 
 install(DIRECTORY launch worlds
@@ -43,6 +43,11 @@ install(PROGRAMS
 
 install(PROGRAMS
   scripts/lf_sensor_model_publisher.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(PROGRAMS
+  scripts/particle_filter_publisher.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
