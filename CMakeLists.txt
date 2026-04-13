@@ -37,16 +37,6 @@ install(
 )
 
 install(PROGRAMS
-  scripts/odom_motion_model_publisher.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
-  scripts/lf_sensor_model_publisher.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
   scripts/particle_filter_publisher.py
   DESTINATION lib/${PROJECT_NAME}
 )

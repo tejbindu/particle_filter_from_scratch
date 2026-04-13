@@ -18,8 +18,8 @@ def generate_launch_description():
     nav2_rviz_config = os.path.join(nav2_bringup_pkg, 'rviz', 'nav2_default_view.rviz')
 
     use_sim_time = LaunchConfiguration('use_sim_time', default='true')
-    map_pgm_path = LaunchConfiguration("map_pgm_path", default="/home/johngalt/map1.pgm")
-    map_yaml_path = LaunchConfiguration("map_yaml_path", default="/home/johngalt/map1.yaml")
+    map_pgm_path = LaunchConfiguration("map_pgm_path", default="/home/johngalt/map7.pgm")
+    map_yaml_path = LaunchConfiguration("map_yaml_path", default="/home/johngalt/map7.yaml")
 
     pre_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
