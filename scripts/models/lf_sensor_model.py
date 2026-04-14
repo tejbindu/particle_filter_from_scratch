@@ -33,16 +33,20 @@ class LfLidarModel(object):
 
         img = Image.open(map_pgm_path)
         img = np.array(img)
-        print(img)
-        print(img.shape)
-        print(img.max(), img.min())
+        # print(img)
+        # print(img.shape)
+        # print(img.max(), img.min())
         # img = np.minimum(img, 255.0)
         # img = img/255.0
-        print(img)
+        # print(img)
 
-        occupied_thresh = occupied_thresh*255.0
-        occupied = img >= occupied_thresh  # True where occupied
+        occupied = (img <= occupied_thresh*255)  # True where occupied
         distance_map = distance_transform_edt(~occupied)
+        # import sys
+        #
+        # # Set threshold to infinity to prevent truncation
+        # np.set_printoptions(threshold=sys.maxsize)
+        # print("Sum: ", distance_map.sum())
 
         distance_map_img = (distance_map*255/distance_map.max()).astype(np.uint8)
 
@@ -53,6 +57,8 @@ class LfLidarModel(object):
         # distance_map = np.flipud(distance_map)
 
         self.dist_matrix = distance_map
+        # print("Sum: ", self.dist_matrix.sum())
+        # print(self.dist_matrix)
 
 
     def get_prob(self, ranges: List[float], angle_min: float, angle_increment: float, pose: Tuple[float, float, float]):
@@ -66,11 +72,60 @@ class LfLidarModel(object):
 
         # cols = np.clip(((x - self.origin[0]) / self.resolution).astype(int), 0, self.dist_matrix.shape[1] - 1)
         # rows = np.clip(((y - self.origin[1]) / self.resolution).astype(int), 0, self.dist_matrix.shape[0] - 1)
-        cols = np.clip(((y - self.origin[1])/self.resolution).astype(int), 0, self.dist_matrix.shape[1]-1)
-        rows = np.clip(((x - self.origin[0])/self.resolution + self.dist_matrix.shape[0]).astype(int), 0, self.dist_matrix.shape[0]-1)
+        rows = np.clip(((self.origin[1] - y)/self.resolution + self.dist_matrix.shape[0]).astype(int), 0, self.dist_matrix.shape[0]-1)
+        cols = np.clip(((x - self.origin[0])/self.resolution).astype(int), 0, self.dist_matrix.shape[1]-1)
+
+        # print("RowCols: ")
+        # print(rows, cols)
 
         dists = self.dist_matrix[rows, cols]
-        print("dists min/max:", dists.min(), dists.max(), "pose:", pose)
+        # print(dists)
+        # print("dists min/max:", dists.min(), dists.max(), "pose:", pose)
         log_prob = np.sum(norm.logpdf(dists, 0, self.sigma_hit))
         prob = np.exp(log_prob)
         return prob
+
+
+    def get_prob_batch(self, ranges, angle_min, angle_increment, poses):
+        ranges = np.asarray(ranges)
+
+        # --- Precompute valid beams (ONCE) ---
+        valid = np.isfinite(ranges) & (ranges < self.max_range)
+        ranges = ranges[valid]
+
+        angles = angle_min + np.where(valid)[0] * angle_increment
+
+        N = poses.shape[0]
+        B = ranges.shape[0]  # number of beams
+
+        # --- Expand for broadcasting ---
+        theta = poses[:, 2][:, None]        # (N, 1)
+        x0 = poses[:, 0][:, None]           # (N, 1)
+        y0 = poses[:, 1][:, None]           # (N, 1)
+
+        ranges = ranges[None, :]            # (1, B)
+        angles = angles[None, :]            # (1, B)
+
+        # --- Compute endpoints for ALL particles ---
+        x = x0 + ranges * np.cos(theta + angles)   # (N, B)
+        y = y0 + ranges * np.sin(theta + angles)   # (N, B)
+
+        # --- Map to grid indices ---
+        rows = ((self.origin[1] - y) / self.resolution + self.dist_matrix.shape[0]).astype(int)
+        cols = ((x - self.origin[0]) / self.resolution).astype(int)
+
+        rows = np.clip(rows, 0, self.dist_matrix.shape[0] - 1)
+        cols = np.clip(cols, 0, self.dist_matrix.shape[1] - 1)
+
+        # --- Lookup distances ---
+        dists = self.dist_matrix[rows, cols]   # (N, B)
+
+        # --- Compute log probabilities (vectorized) ---
+        # Equivalent to norm.logpdf(dists, 0, sigma)
+        log_probs = -0.5 * (dists / self.sigma_hit)**2 \
+                    - np.log(self.sigma_hit * np.sqrt(2 * np.pi))
+
+        # Sum over beams → one value per particle
+        log_prob_per_particle = np.sum(log_probs, axis=1)   # (N,)
+
+        return np.exp(log_prob_per_particle)

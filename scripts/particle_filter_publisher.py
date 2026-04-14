@@ -35,10 +35,10 @@ class ParticleFilterPublisher(Node):
         self.map_pgm_path = self.get_parameter("map_pgm_path").value
         self.map_yaml_path = self.get_parameter("map_yaml_path").value
 
-        self.noise_params = (0.2, 0.2, 0.05, 0.05)
+        self.noise_params = (0.5, 0.5, 0.5, 0.5)
         self.motion_model = OdomMotionModel(self.noise_params)
 
-        self.sigma_hit = 0.2
+        self.sigma_hit = 0.5
         self.max_range = None
         self.first_scan_flag = True
         self.sensor_model = None
@@ -47,7 +47,7 @@ class ParticleFilterPublisher(Node):
         self.lidar_sub = self.create_subscription(LaserScan, "/scan", self._lidar_callback, 10)
         self.marker_pub = self.create_publisher(MarkerArray, '/waypoints', 10)
 
-        self.num_particles = 500
+        self.num_particles = 1000
         self.particles = None  # initialized after sensor model loads
         # self.particle_filters_pub = self.create_publisher("/PutNewMessageType here", "/particle_filter/particles", 10)
         self.prev_odom_pose = (0, 0, 0)
@@ -62,62 +62,49 @@ class ParticleFilterPublisher(Node):
         rows, cols = sm.dist_matrix.shape
         max_x = sm.origin[0] + cols * sm.resolution
         max_y = sm.origin[1] + rows * sm.resolution
-        self.particles = [
+        self.particles = np.array([
             (random.uniform(sm.origin[0], max_x),
              random.uniform(sm.origin[1], max_y),
              random.uniform(-math.pi, math.pi))
             for _ in range(self.num_particles)
-        ]
+        ])
 
     def _pub_particles_callback(self):
 
-        start = time.time()
         if self.sensor_model is None or self.particles is None:
             return -1
 
         scan = self.scan
+        current_odom_pose = self.current_odom_pose
+        prev_odom_pose = self.prev_odom_pose
         
-        pose_estimates = []
-        weights = []
+        # pose_estimates = [None for _ in range(self.num_particles)]
+        # weights = [None for _ in range(self.num_particles)]
 
-        for i in range(self.num_particles):
-            pose_estimate = self.motion_model.sample(self.particles[i], self.current_odom_pose, self.prev_odom_pose)
-            prob = self.sensor_model.get_prob(scan.ranges, scan.angle_min, scan.angle_increment, pose_estimate)
-            weights.append(prob)
-            pose_estimates.append(pose_estimate)
+        # for i in range(self.num_particles):
+        #     pose_estimate = self.motion_model.sample(self.particles[i], current_odom_pose, prev_odom_pose)
+        #     prob = self.sensor_model.get_prob(scan.ranges, scan.angle_min, scan.angle_increment, pose_estimate)
+        #     weights[i] = prob
+        #     pose_estimates[i] = pose_estimate
 
-        weights_arr = np.array(weights)
-        weights_arr = weights_arr / weights_arr.sum()
+        pose_estimates = self.motion_model.sample_batch(self.particles, current_odom_pose, prev_odom_pose)
+        weights = self.sensor_model.get_prob_batch(scan.ranges, scan.angle_min, scan.angle_increment, pose_estimates)
+
+        weights = weights / weights.sum()
         # weights_arr -= weights_arr.max()
         # weights_arr = np.exp(weights_arr)
         # print("weights_arr min/max:", weights_arr.min(), weights_arr.max(), "nonzero:", np.sum(weights_arr > 1e-10))
-        indices = random.choices(range(self.num_particles), weights_arr, k=self.num_particles)
-        print("Weights: ", weights_arr)
-        print("Indices: ", indices)
-        self.particles = [pose_estimates[i] for i in indices]
+        indices = random.choices(range(self.num_particles), weights, k=self.num_particles)
+        # print("Weights: ", weights_arr)
+        # print("Indices: ", indices)
+        self.particles = np.array([pose_estimates[i] for i in indices])
 
         # print("Particle: ", self.particles)
 
-        print("weights min/max:", min(weights), max(weights))
-        print("nonzero weights:", sum(w > 0 for w in weights))
-        print("sample particle:", pose_estimates[0])
+        # print("weights min/max:", min(weights), max(weights))
+        # print("nonzero weights:", sum(w > 0 for w in weights))
+        # print("sample particle:", pose_estimates[0])
 
-        end = time.time()
-        print("total time: ", end-start)
-        
-        # Inject random particles to maintain diversity
-        # num_random = 50
-        # sm = self.sensor_model
-        # rows, cols = sm.dist_matrix.shape
-        # max_x = sm.origin[0] + cols * sm.resolution
-        # max_y = sm.origin[1] + rows * sm.resolution
-        # random_particles = [
-        #     (random.uniform(sm.origin[0], max_x),
-        #      random.uniform(sm.origin[1], max_y),
-        #      random.uniform(-math.pi, math.pi))
-        #     for _ in range(num_random)
-        # ]
-        # self.particles = self.particles[:-num_random] + random_particles
         
         self._publish_markers()
         return self.particles
@@ -145,7 +132,7 @@ class ParticleFilterPublisher(Node):
             marker.pose.orientation = quaternion_from_yaw(theta)
 
             # Size
-            marker.scale.x = 0.2
+            marker.scale.x = 0.1
             marker.scale.y = 0.05
             marker.scale.z = 0.05
 
@@ -157,7 +144,7 @@ class ParticleFilterPublisher(Node):
 
             # Lifetime
             marker.lifetime.sec = 0
-            marker.lifetime.nanosec = int(0.7 * 1e9)
+            marker.lifetime.nanosec = int(0.5 * 1e9)
 
             marker_array.markers.append(marker)
 
