@@ -16,7 +16,7 @@ class LfLidarModel(object):
         self.dist_matrix = None
         self.resolution = None
         self.origin = None
-        _ = self._generate_distance_matrix(map_pgm_path, map_yaml_path)
+        self._generate_distance_matrix(map_pgm_path, map_yaml_path)
 
     def _generate_distance_matrix(self, map_pgm_path, map_yaml_path):
 
@@ -61,39 +61,18 @@ class LfLidarModel(object):
         # print(self.dist_matrix)
 
 
-    def get_prob(self, ranges: List[float], angle_min: float, angle_increment: float, pose: Tuple[float, float, float]):
-        ranges = np.array(ranges)
-        valid = np.isfinite(ranges) & (ranges < self.max_range)
-        ranges = ranges[valid]
-
-        angles = angle_min + np.where(valid)[0] * angle_increment
-        x = pose[0] + ranges * np.cos(pose[2] + angles)
-        y = pose[1] + ranges * np.sin(pose[2] + angles)
-
-        # cols = np.clip(((x - self.origin[0]) / self.resolution).astype(int), 0, self.dist_matrix.shape[1] - 1)
-        # rows = np.clip(((y - self.origin[1]) / self.resolution).astype(int), 0, self.dist_matrix.shape[0] - 1)
-        rows = np.clip(((self.origin[1] - y)/self.resolution + self.dist_matrix.shape[0]).astype(int), 0, self.dist_matrix.shape[0]-1)
-        cols = np.clip(((x - self.origin[0])/self.resolution).astype(int), 0, self.dist_matrix.shape[1]-1)
-
-        # print("RowCols: ")
-        # print(rows, cols)
-
-        dists = self.dist_matrix[rows, cols]
-        # print(dists)
-        # print("dists min/max:", dists.min(), dists.max(), "pose:", pose)
-        log_prob = np.sum(norm.logpdf(dists, 0, self.sigma_hit))
-        prob = np.exp(log_prob)
-        return prob
-
-
     def get_prob_batch(self, ranges, angle_min, angle_increment, poses):
         ranges = np.asarray(ranges)
 
         # --- Precompute valid beams (ONCE) ---
         valid = np.isfinite(ranges) & (ranges < self.max_range)
         ranges = ranges[valid]
-
         angles = angle_min + np.where(valid)[0] * angle_increment
+
+        # --- Subsample beams to reduce sensor discriminativeness ---
+        # subsample = 10  # Use every 10th valid beam
+        # ranges = ranges[::subsample]
+        # angles = angles[::subsample]
 
         N = poses.shape[0]
         B = ranges.shape[0]  # number of beams
@@ -122,10 +101,12 @@ class LfLidarModel(object):
 
         # --- Compute log probabilities (vectorized) ---
         # Equivalent to norm.logpdf(dists, 0, sigma)
-        log_probs = -0.5 * (dists / self.sigma_hit)**2 \
-                    - np.log(self.sigma_hit * np.sqrt(2 * np.pi))
+        log_probs = -0.5 * (dists / self.sigma_hit)**2 - np.log(self.sigma_hit * np.sqrt(2 * np.pi))
 
         # Sum over beams → one value per particle
         log_prob_per_particle = np.sum(log_probs, axis=1)   # (N,)
 
+        # Normalize in log space to prevent overflow
+        # log_prob_per_particle -= log_prob_per_particle.max()
+        
         return np.exp(log_prob_per_particle)
