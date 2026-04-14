@@ -1,6 +1,6 @@
 # Particle Filter ROS2 Package
 
-A ROS2 implementation of a particle filter for robot localization using an odometry motion model and a likelihood field sensor model.
+A ROS2 implementation of a particle filter for robot localization using an odometry motion model and a likelihood field sensor model. This implementation is done from scratch and does not use any starter code
 
 ## Dependencies
 
@@ -56,7 +56,7 @@ Once the map looks complete:
 ros2 run nav2_map_server map_saver_cli -f ~/map
 ```
 
-This produces `~/map.pgm` and `~/map.yaml`, which are required by the sensor model node.
+This produces `~/map.pgm` and `~/map.yaml`, which are required by the particle filter node.
 
 ## Running the Particle Filter
 
@@ -74,23 +74,81 @@ This starts:
 - Gazebo with the TurtleBot3 house world
 - RViz2 (with the nav2 default view)
 - A static `map → odom` TF transform
-- The odometry motion model node (`/motion_model/pose`)
-- The likelihood field sensor model node (`/sensor_model/prob`)
-- ROS-Gazebo topic and service bridges for `/scan`, `/cmd_vel`, `/clock`
+- The particle filter node (`particle_filter_publisher.py`)
+- A nav2 map server serving the provided map
+- ROS-Gazebo topic and service bridges for `/scan`, `/cmd_vel`, `/clock`, and `/world/default/dynamic_pose/info`
 
-### Nodes
+### Launch Parameters
 
-**`odom_motion_model_publisher.py`**
-Subscribes to `/odom` and applies the probabilistic odometry motion model (with configurable noise parameters `a1`–`a4`) to propagate a pose estimate. Publishes the result on `/motion_model/pose` as a `MotionModelPose` message.
+| Parameter | Default | Description |
+|---|---|---|
+| `map_pgm_path` | `/home/johngalt/map7.pgm` | Path to the map `.pgm` image |
+| `map_yaml_path` | `/home/johngalt/map7.yaml` | Path to the map `.yaml` metadata file |
 
-**`lf_sensor_model_publisher.py`**
-Subscribes to `/motion_model/pose` and `/scan`. On the first laser scan received, it loads the map PGM and YAML files and computes a likelihood field (distance transform from occupied cells). On a 0.5 s timer it evaluates the sensor model probability for the current pose and publishes it on `/sensor_model/prob` as a `SensorModelProb` message. Also saves a `distance_matrix.png` visualization to the working directory.
+### Node: `particle_filter_publisher.py`
 
-Parameters (passed via launch file):
-| Parameter | Description |
-|---|---|
-| `map_pgm_path` | Path to the map `.pgm` image |
-| `map_yaml_path` | Path to the map `.yaml` metadata file |
+The main particle filter node. On the first laser scan it initializes particles uniformly at random across the map, then runs the filter loop on a 0.5 s timer.
+
+**Subscriptions:**
+- `/odom` — odometry used by the motion model
+- `/scan` — laser scan used by the sensor model
+- `/world/default/dynamic_pose/info` — Gazebo ground truth pose (used for error evaluation)
+
+**Publications:**
+- `/waypoints` (`MarkerArray`) — particle cloud (blue arrows) and weighted mean estimate (large green arrow)
+
+**Node Parameters:**
+
+| Parameter | Default | Description |
+|---|---|---|
+| `map_pgm_path` | `""` | Path to the map `.pgm` image |
+| `map_yaml_path` | `""` | Path to the map `.yaml` metadata file |
+| `random_particle_ratio` | `0.05` | Fraction of particles replaced with random samples each iteration (0–1) |
+
+To change the ratio at launch:
+```bash
+ros2 launch particle_filter_ros2 particle_filter.launch.py \
+  map_pgm_path:=/path/to/map.pgm \
+  map_yaml_path:=/path/to/map.yaml \
+  random_particle_ratio:=0.1
+```
+
+### Models (`scripts/models/`)
+
+**`odom_motion_model.py` — `OdomMotionModel`**
+Implements the probabilistic odometry motion model. Takes a batch of particles and odometry poses, applies noisy motion deltas, and returns propagated pose estimates. Noise is controlled by parameters `a1`–`a4` (hardcoded to `0.2` each in the node).
+
+**`lf_sensor_model.py` — `LfLidarModel`**
+Implements the likelihood field sensor model. On construction it loads the map PGM and YAML, computes a distance transform from occupied cells, and stores it as `dist_matrix`. `get_prob_batch` evaluates the likelihood of a laser scan for a batch of particles using vectorized Gaussian scoring over all valid beams.
+
+### RViz Visualization
+
+The `/waypoints` MarkerArray topic contains two namespaces:
+- `particles` — blue arrows, one per particle
+- `estimate` — large green arrow showing the weighted mean pose estimate
+
+Both namespaces must be enabled in the RViz MarkerArray display.
+
+### Error Evaluation
+
+When ground truth is available from Gazebo (`/world/default/dynamic_pose/info`), the node computes the error between the weighted mean estimate and the true robot pose each iteration and saves the results to the working directory:
+
+- `pos_errors.npy` — position error (metres) over time
+- `ang_errors.npy` — angular error (radians) over time
+
+Load and plot them with:
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+pos = np.load("pos_errors.npy")
+ang = np.load("ang_errors.npy")
+
+plt.plot(pos, label="Position error (m)")
+plt.plot(ang, label="Angular error (rad)")
+plt.legend()
+plt.show()
+```
 
 ### Custom Messages
 

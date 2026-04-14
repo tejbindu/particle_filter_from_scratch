@@ -20,7 +20,6 @@ class LfLidarModel(object):
 
     def _generate_distance_matrix(self, map_pgm_path, map_yaml_path):
 
-        print("Generating distance matrix!!")
         with open(map_yaml_path, 'r') as f:
             map_metadata = yaml.safe_load(f)
 
@@ -33,33 +32,17 @@ class LfLidarModel(object):
 
         img = Image.open(map_pgm_path)
         img = np.array(img)
-        # print(img)
-        # print(img.shape)
-        # print(img.max(), img.min())
-        # img = np.minimum(img, 255.0)
-        # img = img/255.0
-        # print(img)
 
         occupied = (img <= occupied_thresh*255)  # True where occupied
         distance_map = distance_transform_edt(~occupied)
-        # import sys
-        #
-        # # Set threshold to infinity to prevent truncation
-        # np.set_printoptions(threshold=sys.maxsize)
-        # print("Sum: ", distance_map.sum())
 
         distance_map_img = (distance_map*255/distance_map.max()).astype(np.uint8)
 
-        Image.fromarray(distance_map_img).save("my_distance_matrix1.png")
+        # Image.fromarray(distance_map_img).save("my_distance_matrix1.png")
 
         distance_map = resolution*distance_map
-        # distance_map = np.minimum(distance_map, self.max_range)
-        # distance_map = np.flipud(distance_map)
 
         self.dist_matrix = distance_map
-        # print("Sum: ", self.dist_matrix.sum())
-        # print(self.dist_matrix)
-
 
     def get_prob_batch(self, ranges, angle_min, angle_increment, poses):
         ranges = np.asarray(ranges)

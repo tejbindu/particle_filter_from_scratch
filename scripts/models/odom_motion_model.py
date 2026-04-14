@@ -23,21 +23,9 @@ class OdomMotionModel(object):
         d_odom_x = current_odom_pose[0] - prev_odom_pose[0]
         d_odom_y = current_odom_pose[1] - prev_odom_pose[1]
 
-        print("d_odom_x: ", d_odom_x)
-        print("d_odom_y: ", d_odom_y)
-
         d_odom_trans = np.sqrt(d_odom_x**2 + d_odom_y**2)
 
-        print("d_odom_trans: ", d_odom_trans)
-
-        # if d_odom_trans > 1e-6:
-        #     d_odom_rot1 = np.arctan2(d_odom_y, d_odom_x) - prev_odom_pose[2]
-        # else:
-        #     d_odom_rot1 = 0.0
-        
         d_odom_rot1 = np.arctan2(d_odom_y, d_odom_x) - prev_odom_pose[2]
-
-        print("d_odom_rot1: ", d_odom_rot1)
 
         d_odom_rot2 = current_odom_pose[2] - prev_odom_pose[2] - d_odom_rot1
 

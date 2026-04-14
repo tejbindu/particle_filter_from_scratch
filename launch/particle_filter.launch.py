@@ -37,7 +37,6 @@ def generate_launch_description():
             '/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist',
             '/clock@rosgraph_msgs/msg/Clock@gz.msgs.Clock',
             '/world/default/dynamic_pose/info@tf2_msgs/msg/TFMessage@gz.msgs.Pose_V',
-            '/world/default/dynamic_pose/info@tf2_msgs/msg/TFMessage@gz.msgs.Pose_V',
         ],
     )
 

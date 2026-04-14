@@ -14,7 +14,8 @@ from models.odom_motion_model import OdomMotionModel
 from models.lf_sensor_model import LfLidarModel
 from visualization_msgs.msg import Marker, MarkerArray
 from geometry_msgs.msg import Quaternion
-from tf2_msgs.msg import TFMessage
+import gz.transport13
+import gz.msgs10.pose_v_pb2
 import time
 
 np.set_printoptions(threshold=np.inf)
@@ -40,7 +41,7 @@ class ParticleFilterPublisher(Node):
         self.map_yaml_path = self.get_parameter("map_yaml_path").value
         self.random_particle_ratio = self.get_parameter("random_particle_ratio").value
 
-        self.noise_params = (0.2, 0.2, 0.2, 0.2)
+        self.noise_params = (0.1, 0.1, 0.05, 0.05)
         self.motion_model = OdomMotionModel(self.noise_params)
 
         self.sigma_hit = 0.2
@@ -51,9 +52,12 @@ class ParticleFilterPublisher(Node):
         self.odom_sub = self.create_subscription(Odometry, "/odom", self._odom_callback, 10)
         self.lidar_sub = self.create_subscription(LaserScan, "/scan", self._lidar_callback, 10)
         self.marker_pub = self.create_publisher(MarkerArray, '/waypoints', 10)
-        self.gz_pose_sub = self.create_subscription(TFMessage, "/world/default/dynamic_pose/info", self._gz_pose_callback, 10)
 
         self.ground_truth_pose = None
+        self._gz_world_offset = None  # offset between Gazebo world frame and map frame
+
+        self._gz_node = gz.transport13.Node()
+        self._gz_node.subscribe(gz.msgs10.pose_v_pb2.Pose_V, "/world/default/pose/info", self._gz_pose_callback)
 
         self.pos_errors = []
         self.ang_errors = []  # (x, y, yaw) from Gazebo
@@ -66,7 +70,6 @@ class ParticleFilterPublisher(Node):
         self.scan = None
 
         self.timer = self.create_timer(0.5, self._pub_particles_callback)
-        print("Init Successful!")
 
     def _init_particles_random(self):
         sm = self.sensor_model
@@ -104,17 +107,7 @@ class ParticleFilterPublisher(Node):
         
         weights = self.sensor_model.get_prob_batch(scan.ranges, scan.angle_min, scan.angle_increment, pose_estimates)
         weights = weights / weights.sum()
-
-        print("Estimates: ", pose_estimates)
-        print("Weights: ", weights)
-        print("prev particles: ", self.particles)
-
         indices = random.choices(range(self.num_particles), weights, k=self.num_particles)
-
-        print("Indices: ", indices)
-
-        w = [weights[i] for i in set(indices)]
-        print("Weights of selected indices: ", w)
 
         self.particles = np.array([pose_estimates[i] for i in indices])
 
@@ -128,7 +121,6 @@ class ParticleFilterPublisher(Node):
             gt = self.ground_truth_pose
             pos_err = math.sqrt((est[0] - gt[0])**2 + (est[1] - gt[1])**2)
             ang_err = abs((est[2] - gt[2] + math.pi) % (2 * math.pi) - math.pi)
-            print(f"Error — position: {pos_err:.3f} m, angle: {math.degrees(ang_err):.2f} deg")
             self.pos_errors.append(pos_err)
             self.ang_errors.append(ang_err)
             np.save("pos_errors.npy", np.array(self.pos_errors))
@@ -139,7 +131,6 @@ class ParticleFilterPublisher(Node):
         replace_indices = np.random.choice(self.num_particles, size=n_random, replace=False)
         self.particles[replace_indices] = self._random_particles(n_random)
 
-        print("next particles: ", self.particles)
 
         self._publish_markers(est)
         self.prev_odom_pose = current_odom_pose
@@ -209,14 +200,19 @@ class ParticleFilterPublisher(Node):
 
         self.marker_pub.publish(marker_array)
 
-    def _gz_pose_callback(self, msg: TFMessage):
-        for transform in msg.transforms:
-            if transform.child_frame_id == "burger":
-                t = transform.transform.translation
-                q = transform.transform.rotation
+    def _gz_pose_callback(self, msg):
+        for pose in msg.pose:
+            if pose.name == "burger":
+                q = pose.orientation
                 r = Rotation.from_quat([q.x, q.y, q.z, q.w])
                 _, _, yaw = r.as_euler('xyz', degrees=False)
-                self.ground_truth_pose = (t.x, t.y, yaw)
+                gz_x, gz_y = pose.position.x, pose.position.y
+                # on first message, record offset using current odom as map-frame reference
+                if self._gz_world_offset is None:
+                    odom_x, odom_y, odom_yaw = self.current_odom_pose
+                    self._gz_world_offset = (gz_x - odom_x, gz_y - odom_y, yaw - odom_yaw)
+                ox, oy, oyaw = self._gz_world_offset
+                self.ground_truth_pose = (gz_x - ox, gz_y - oy, yaw - oyaw)
                 return
 
     def _odom_callback(self, msg: Odometry):
@@ -228,7 +224,6 @@ class ParticleFilterPublisher(Node):
         
         self.scan = msg
         if self.first_scan_flag:
-            print("First scan")
             self.max_range = msg.range_max
             self.sensor_model = LfLidarModel(self.sigma_hit, self.max_range, self.map_pgm_path, self.map_yaml_path)
             self._init_particles_random()

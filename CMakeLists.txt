@@ -15,13 +15,6 @@ find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
-# rosidl_generate_interfaces(${PROJECT_NAME}
-#   "msg/MotionModelPose.msg"
-#   "msg/SensorModelProb.msg"
-#   DEPENDENCIES std_msgs
-# )
-
-
 install(DIRECTORY launch worlds
   DESTINATION share/${PROJECT_NAME}/
 )
